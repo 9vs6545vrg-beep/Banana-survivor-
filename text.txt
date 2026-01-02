@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Banana Rampage: Jungle Survivor</title>
+<style>
+body {
+  margin: 0;
+  background: #0f2e1c;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: Arial, sans-serif;
+}
+canvas {
+  background: #2f6b3f;
+  border: 4px solid #143d26;
+}
+</style>
+</head>
+<body>
+
+<canvas id="game" width="1280" height="720"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let state = "menu"; // menu, play, gameover
+let keys = {};
+let frame = 0;
+let highScore = localStorage.getItem("bananaRampageHigh") || 0;
+
+const player = {
+  x: 640, y: 360,
+  size: 14,
+  speed: 3,
+  tail: [],
+  tailSize: 6,
+  damage: 1,
+  level: 1,
+  xp: 0,
+  xpNext: 5
+};
+
+let bananas = [];
+let enemies = [];
+
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+function resetGame() {
+  Object.assign(player, {
+    x: 640, y: 360,
+    speed: 3,
+    tail: [],
+    tailSize: 6,
+    damage: 1,
+    level: 1,
+    xp: 0,
+    xpNext: 5
+  });
+  bananas = [];
+  enemies = [];
+  frame = 0;
+}
+
+function spawnBanana() {
+  bananas.push({ x: Math.random()*canvas.width, y: Math.random()*canvas.height });
+}
+
+function spawnEnemy() {
+  const side = Math.floor(Math.random()*4);
+  let x,y;
+  if(side===0){x=0;y=Math.random()*canvas.height;}
+  if(side===1){x=canvas.width;y=Math.random()*canvas.height;}
+  if(side===2){x=Math.random()*canvas.width;y=0;}
+  if(side===3){x=Math.random()*canvas.width;y=canvas.height;}
+  enemies.push({ x,y, size: 12, speed: 1.2 + player.level*0.1, hp: 2 + player.level });
+}
+
+function updatePlayer() {
+  if(keys["ArrowUp"]||keys["w"]) player.y -= player.speed;
+  if(keys["ArrowDown"]||keys["s"]) player.y += player.speed;
+  if(keys["ArrowLeft"]||keys["a"]) player.x -= player.speed;
+  if(keys["ArrowRight"]||keys["d"]) player.x += player.speed;
+
+  player.x = Math.max(0,Math.min(canvas.width,player.x));
+  player.y = Math.max(0,Math.min(canvas.height,player.y));
+
+  player.tail.unshift({x:player.x,y:player.y});
+  if(player.tail.length > player.tailSize + player.level*2)
+    player.tail.pop();
+}
+
+function updateEnemies() {
+  enemies.forEach((e,ei)=>{
+    const dx = player.x-e.x;
+    const dy = player.y-e.y;
+    const d = Math.hypot(dx,dy);
+    e.x += dx/d*e.speed;
+    e.y += dy/d*e.speed;
+
+    if(d < player.size+e.size) gameOver();
+
+    player.tail.forEach(t=>{
+      if(Math.hypot(t.x-e.x,t.y-e.y)<e.size){
+        e.hp -= player.damage;
+        if(e.hp<=0){
+          enemies.splice(ei,1);
+          player.xp++;
+        }
+      }
+    });
+  });
+}
+
+function updateBananas() {
+  bananas.forEach((b,bi)=>{
+    if(Math.hypot(player.x-b.x,player.y-b.y)<16){
+      bananas.splice(bi,1);
+      player.xp++;
+    }
+  });
+
+  if(player.xp >= player.xpNext){
+    player.level++;
+    player.xp = 0;
+    player.xpNext += 4;
+  }
+}
+
+function drawPlayer() {
+  ctx.fillStyle="#5d4037";
+  player.tail.forEach(t=>{
+    ctx.beginPath();
+    ctx.arc(t.x,t.y,5,0,Math.PI*2);
+    ctx.fill();
+  });
+  ctx.fillStyle="#3e2723";
+  ctx.beginPath();
+  ctx.arc(player.x,player.y,player.size,0,Math.PI*2);
+  ctx.fill();
+}
+
+function drawEnemies() {
+  ctx.fillStyle="#b71c1c";
+  enemies.forEach(e=>{
+    ctx.beginPath();
+    ctx.arc(e.x,e.y,e.size,0,Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function drawBananas() {
+  ctx.fillStyle="#fdd835";
+  bananas.forEach(b=>{
+    ctx.beginPath();
+    ctx.ellipse(b.x,b.y,5,9,0.4,0,Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function hud() {
+  ctx.fillStyle="#fff";
+  ctx.fillText("Level "+player.level,20,30);
+  ctx.fillText("High "+highScore,canvas.width-140,30);
+}
+
+function menu() {
+  ctx.textAlign="center";
+  ctx.fillStyle="#fff";
+  ctx.font="42px Arial";
+  ctx.fillText("BANANA RAMPAGE",canvas.width/2,260);
+  ctx.font="20px Arial";
+  ctx.fillText("Press ENTER to Start",canvas.width/2,320);
+  ctx.fillText("Made by Adrien Stevens",canvas.width/2,380);
+}
+
+function gameOver() {
+  if(player.level > highScore){
+    highScore = player.level;
+    localStorage.setItem("bananaRampageHigh",highScore);
+  }
+  state="menu";
+}
+
+function loop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  if(state==="menu"){
+    menu();
+    if(keys["Enter"]){ resetGame(); state="play"; }
+  }
+  else{
+    frame++;
+    if(frame%90===0) spawnBanana();
+    if(frame%60===0) spawnEnemy();
+    updatePlayer();
+    updateEnemies();
+    updateBananas();
+    drawBananas();
+    drawEnemies();
+    drawPlayer();
+    hud();
+  }
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
